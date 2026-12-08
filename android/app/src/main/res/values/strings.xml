@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Status Vault</string>
+    <string name="title_activity_main">Status Vault</string>
+    <string name="package_name">com.michaelobele.statusvault</string>
+    <string name="custom_url_scheme">com.michaelobele.statusvault</string>
+</resources>
