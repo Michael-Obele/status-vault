@@ -1,13 +1,35 @@
 <!doctype html>
 <html lang="en">
-	<head>
-		<meta charset="utf-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-		<meta name="text-scale" content="scale" />
-		<meta name="color-scheme" content="light dark" />
-		%sveltekit.head%
-	</head>
-	<body data-sveltekit-preload-data="hover">
-		<div style="display: contents">%sveltekit.body%</div>
-	</body>
+    <head>
+        <meta charset="utf-8" />
+        <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1, viewport-fit=cover"
+        />
+        <meta name="text-scale" content="scale" />
+        <meta name="color-scheme" content="light dark" />
+        <title>Status Saver for WhatsApp</title>
+        <script>
+            // Set the theme before first paint so a dark-mode launch never flashes light.
+            try {
+                // Literal mirrors mode-watcher's storage key; keep in sync if it changes.
+                const stored =
+                    localStorage.getItem("mode-watcher-mode") ?? "system";
+                const dark =
+                    stored === "dark" ||
+                    (stored === "system" &&
+                        matchMedia("(prefers-color-scheme: dark)").matches);
+                document.documentElement.classList.toggle("dark", dark);
+                document.documentElement.style.colorScheme = dark
+                    ? "dark"
+                    : "light";
+            } catch {
+                // Storage can be unavailable; the app still renders.
+            }
+        </script>
+        %sveltekit.head%
+    </head>
+    <body data-sveltekit-preload-data="hover">
+        <div style="display: contents">%sveltekit.body%</div>
+    </body>
 </html>
