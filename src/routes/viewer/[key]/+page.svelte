@@ -13,6 +13,11 @@
     import { onMount } from "svelte";
     import { Button } from "#lib/components/ui/button";
     import ZoomableImage from "#lib/components/app/ZoomableImage.svelte";
+    import * as Carousel from "#lib/components/ui/carousel/index.js";
+    import type {
+        CarouselAPI,
+        CarouselOptions,
+    } from "#lib/components/ui/carousel/context.js";
     import {
         DropdownMenu,
         DropdownMenuContent,
@@ -37,9 +42,22 @@
     // SvelteKit already decodes route params; decoding again throws on a stray "%".
     const key = $derived(page.params.key ?? "");
     const item = $derived(library.byKey(key));
-    const index = $derived(library.indexOf(key));
-    const total = $derived(library.filtered.length);
 
+    // The carousel pages through the same list the grid showed, and the route is
+    // kept in step with it so back, deep links and saves always see one item.
+    const slides = $derived.by(() => {
+        const list = library.filtered;
+        const open = library.byKey(key);
+        // A deep link may point outside the current filter; keep it paged anyway.
+        if (open && !list.some((slide) => slide.key === open.key))
+            return [open, ...list];
+        return list;
+    });
+    const routeIndex = $derived(slides.findIndex((slide) => slide.key === key));
+    const total = $derived(slides.length);
+
+    let api = $state<CarouselAPI>();
+    let current = $state(0);
     let previewUrl = $state<string | null>(null);
     let previewToken = $state<string | null>(null);
     let mediaError = $state<string | null>(null);
@@ -48,6 +66,55 @@
     let dialogEl = $state<HTMLElement | null>(null);
 
     const saved = $derived(item ? library.savedKeys.has(item.key) : false);
+
+    // Only read when embla initialises; later route changes are followed below.
+    // svelte-ignore state_referenced_locally
+    const startIndex = Math.max(
+        0,
+        slides.findIndex((slide) => slide.key === key),
+    );
+
+    const carouselOptions: CarouselOptions = {
+        align: "center",
+        containScroll: "trimSnaps",
+        startIndex,
+        // Read at gesture time: while zoomed, the image owns the pointer.
+        watchDrag: () => !imageZoomed,
+    };
+
+    // Keep `current` in step with embla; reInit drops listeners, so re-register.
+    $effect(() => {
+        if (!api) return;
+        slides.length;
+        api.reInit();
+        const onSelect = () => {
+            current = api!.selectedScrollSnap();
+        };
+        onSelect();
+        api.on("select", onSelect);
+        api.on("reInit", onSelect);
+        return () => {
+            api?.off("select", onSelect);
+            api?.off("reInit", onSelect);
+        };
+    });
+
+    // Route changed from outside (deep link, back into the viewer) -> page there.
+    $effect(() => {
+        if (!api) return;
+        const target = slides.findIndex((slide) => slide.key === key);
+        if (target >= 0 && target !== api.selectedScrollSnap())
+            api.scrollTo(target, true);
+    });
+
+    // Swiped or paged -> update the route without pushing history entries.
+    $effect(() => {
+        const keyAt = slides[current]?.key;
+        if (!api || !keyAt || keyAt === key) return;
+        void goto(`/viewer/${encodeURIComponent(keyAt)}`, {
+            replace: true,
+        });
+    });
 
     onMount(async () => {
         dialogEl?.focus();
@@ -96,65 +163,6 @@
             : "Status",
     );
 
-    let start: { x: number; y: number; width: number } | null = null;
-    const activePointers = new Set<number>();
-
-    function onZoomChange(next: boolean): void {
-        imageZoomed = next;
-        if (next) start = null;
-    }
-
-    function pointerDown(event: PointerEvent): void {
-        activePointers.add(event.pointerId);
-        if (!event.isPrimary || imageZoomed || activePointers.size > 1) {
-            start = null;
-            return;
-        }
-        const rect = (
-            event.currentTarget as HTMLElement
-        ).getBoundingClientRect();
-        // Leave the screen edges to Android's back gesture.
-        const x = event.clientX - rect.left;
-        if (x < rect.width * 0.15 || x > rect.width * 0.85) {
-            start = null;
-            return;
-        }
-        start = { x: event.clientX, y: event.clientY, width: rect.width };
-    }
-
-    function pointerUp(event: PointerEvent): void {
-        activePointers.delete(event.pointerId);
-        if (!event.isPrimary || imageZoomed) {
-            start = null;
-            return;
-        }
-        if (!start) return;
-        const dx = event.clientX - start.x;
-        const dy = event.clientY - start.y;
-        const threshold = Math.min(80, start.width * 0.2);
-        if (Math.abs(dx) > threshold && Math.abs(dx) > Math.abs(dy) * 1.5)
-            move(dx < 0 ? 1 : -1);
-        start = null;
-    }
-
-    function pointerCancel(event: PointerEvent): void {
-        activePointers.delete(event.pointerId);
-        start = null;
-    }
-
-    function move(direction: -1 | 1): void {
-        const nextKey = library.neighbour(key, direction);
-        if (!nextKey) return;
-        void goto(`/viewer/${encodeURIComponent(nextKey)}`, {
-            replaceState: true,
-        });
-    }
-
-    async function save(): Promise<void> {
-        if (!item) return;
-        await library.save([item.key]);
-    }
-
     const FOCUSABLE =
         'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -163,6 +171,16 @@
             event.preventDefault();
             event.stopPropagation();
             void goto("/statuses");
+            return;
+        }
+        if (event.key === "ArrowLeft") {
+            event.preventDefault();
+            api?.scrollPrev();
+            return;
+        }
+        if (event.key === "ArrowRight") {
+            event.preventDefault();
+            api?.scrollNext();
             return;
         }
         if (event.key !== "Tab" || !dialogEl) return;
@@ -207,8 +225,8 @@
             <ArrowLeftIcon class="size-5" aria-hidden="true" />
         </Button>
         <p class="flex-1 text-sm font-medium tabular-nums" aria-live="polite">
-            {#if item}
-                {index + 1} of {total}
+            {#if item && routeIndex >= 0}
+                {routeIndex + 1} of {total}
             {:else}
                 Status
             {/if}
@@ -234,81 +252,132 @@
     </header>
 
     <div
-        class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden px-4"
-        style="touch-action: pan-y; -webkit-user-select: none; user-select: none;"
+        class="relative flex min-h-0 flex-1 flex-col overflow-hidden"
         role="group"
         aria-label="Status media"
-        onpointerdown={pointerDown}
-        onpointerup={pointerUp}
-        onpointercancel={pointerCancel}
     >
-        {#if item}
-            {#if mediaError}
-                <div class="flex flex-col items-center gap-3 text-center">
-                    <TriangleAlertIcon
-                        class="text-warning size-10"
-                        aria-hidden="true"
-                    />
-                    <p class="text-sm font-medium">{mediaError}</p>
-                    <p class="text-muted-foreground max-w-xs text-xs">
-                        This format can't be played here. You can still save or
-                        share it.
-                    </p>
-                </div>
-            {:else if !previewUrl}
+        {#if slides.length > 0}
+            <Carousel.Root
+                opts={carouselOptions}
+                setApi={(next) => (api = next)}
+                class="min-h-0 flex-1 [&>div]:h-full"
+            >
+                <Carousel.Content class="-ms-0 h-full">
+                    {#each slides as slide, i (slide.key)}
+                        <Carousel.Item
+                            class="flex h-full items-center justify-center px-4 ps-0"
+                            aria-label="{i + 1} of {slides.length}"
+                        >
+                            {#if slide.key === item?.key}
+                                {#if mediaError}
+                                    <div
+                                        class="flex flex-col items-center gap-3 text-center"
+                                    >
+                                        <TriangleAlertIcon
+                                            class="text-warning size-10"
+                                            aria-hidden="true"
+                                        />
+                                        <p class="text-sm font-medium">
+                                            {mediaError}
+                                        </p>
+                                        <p
+                                            class="text-muted-foreground max-w-xs text-xs"
+                                        >
+                                            This format can't be played here.
+                                            You can still save or share it.
+                                        </p>
+                                    </div>
+                                {:else if !previewUrl}
+                                    <LoaderIcon
+                                        class="text-muted-foreground size-6 animate-spin"
+                                        aria-label="Loading media"
+                                    />
+                                {:else if slide.kind === "video"}
+                                    <!-- svelte-ignore a11y_media_has_caption -->
+                                    <!-- Status videos have no caption track; the app does not pretend to have one. -->
+                                    <video
+                                        src={previewUrl}
+                                        poster={slide.thumbUrl ?? undefined}
+                                        controls
+                                        playsinline
+                                        preload="metadata"
+                                        class="max-h-full w-full rounded-lg"
+                                        aria-label={label}
+                                        onerror={() =>
+                                            (mediaError =
+                                                "Can't play this video")}
+                                    ></video>
+                                {:else if slide.kind === "audio"}
+                                    <div
+                                        class="flex w-full max-w-sm flex-col items-center gap-6"
+                                    >
+                                        <div
+                                            class="bg-accent text-accent-foreground flex size-24 items-center justify-center rounded-full"
+                                        >
+                                            <MicIcon
+                                                class="size-10"
+                                                aria-hidden="true"
+                                            />
+                                        </div>
+                                        <audio
+                                            src={previewUrl}
+                                            controls
+                                            class="w-full"
+                                            aria-label={label}
+                                            onerror={() =>
+                                                (mediaError =
+                                                    "Can't play this voice note")}
+                                        ></audio>
+                                    </div>
+                                {:else if slide.kind === "image"}
+                                    {#key slide.key}
+                                        <ZoomableImage
+                                            src={previewUrl}
+                                            alt={label}
+                                            onzoomchange={(next) =>
+                                                (imageZoomed = next)}
+                                        />
+                                    {/key}
+                                {:else}
+                                    <p class="text-muted-foreground text-sm">
+                                        This file can't be previewed here.
+                                    </p>
+                                {/if}
+                            {:else}
+                                <div
+                                    class="flex size-full items-center justify-center"
+                                >
+                                    {#if slide.thumbUrl}
+                                        <img
+                                            src={slide.thumbUrl}
+                                            alt=""
+                                            class="max-h-full max-w-full rounded-lg object-contain opacity-50"
+                                            draggable="false"
+                                        />
+                                    {:else}
+                                        <span
+                                            class="text-muted-foreground text-xs"
+                                        >
+                                            {kindLabel(slide.kind)}
+                                        </span>
+                                    {/if}
+                                </div>
+                            {/if}
+                        </Carousel.Item>
+                    {/each}
+                </Carousel.Content>
+            </Carousel.Root>
+        {:else if library.loading}
+            <div class="flex flex-1 items-center justify-center">
                 <LoaderIcon
                     class="text-muted-foreground size-6 animate-spin"
-                    aria-label="Loading media"
+                    aria-label="Loading"
                 />
-            {:else if item.kind === "video"}
-                <!-- svelte-ignore a11y_media_has_caption -->
-                <!-- Status videos have no caption track; the app does not pretend to have one. -->
-                <video
-                    src={previewUrl}
-                    poster={item.thumbUrl ?? undefined}
-                    controls
-                    playsinline
-                    preload="metadata"
-                    class="max-h-full w-full rounded-lg"
-                    aria-label={label}
-                    onerror={() => (mediaError = "Can't play this video")}
-                ></video>
-            {:else if item.kind === "audio"}
-                <div class="flex w-full max-w-sm flex-col items-center gap-6">
-                    <div
-                        class="bg-accent text-accent-foreground flex size-24 items-center justify-center rounded-full"
-                    >
-                        <MicIcon class="size-10" aria-hidden="true" />
-                    </div>
-                    <audio
-                        src={previewUrl}
-                        controls
-                        class="w-full"
-                        aria-label={label}
-                        onerror={() =>
-                            (mediaError = "Can't play this voice note")}
-                    ></audio>
-                </div>
-            {:else if item.kind === "image"}
-                {#key item.key}
-                    <ZoomableImage
-                        src={previewUrl}
-                        alt={label}
-                        onzoomchange={onZoomChange}
-                    />
-                {/key}
-            {:else}
-                <p class="text-muted-foreground text-sm">
-                    This file can't be previewed here.
-                </p>
-            {/if}
-        {:else if library.loading}
-            <LoaderIcon
-                class="text-muted-foreground size-6 animate-spin"
-                aria-label="Loading"
-            />
+            </div>
         {:else}
-            <div class="flex flex-col items-center gap-3 text-center">
+            <div
+                class="flex flex-1 flex-col items-center justify-center gap-3 text-center"
+            >
                 <TriangleAlertIcon
                     class="text-muted-foreground size-10"
                     aria-hidden="true"
@@ -339,7 +408,7 @@
                 <Button
                     variant="outline"
                     class="h-12"
-                    onclick={save}
+                    onclick={() => library.save([item.key])}
                     disabled={library.saving || saved}
                 >
                     <DownloadIcon class="size-4" aria-hidden="true" />

@@ -47,7 +47,11 @@
         if (event.pointerType === "mouse" && event.button !== 0) return;
         pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
         const surface = event.currentTarget as HTMLElement;
-        if (surface.hasPointerCapture(event.pointerId) === false) {
+        // At 1x the carousel owns the drag; only capture once we zoom or pinch.
+        if (
+            (pointers.size > 1 || zoomed) &&
+            surface.hasPointerCapture(event.pointerId) === false
+        ) {
             try {
                 surface.setPointerCapture(event.pointerId);
             } catch {
