@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.michaelobele.statusvault',
-  appName: 'Status Vault',
+  appName: 'Status Saver for WhatsApp',
   webDir: 'build'
 };
 

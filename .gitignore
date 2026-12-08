@@ -31,3 +31,7 @@ vite.config.ts.timestamp-*
 keystore.properties
 *.jks
 *.keystore
+
+# Agent scratch
+.superpowers/
+.swarm/
