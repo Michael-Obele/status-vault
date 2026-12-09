@@ -10,7 +10,7 @@
     import InfoIcon from "@lucide/svelte/icons/info";
     import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
     import { untrack } from "svelte";
-    import { onMount } from "svelte";
+    import { onDestroy, onMount } from "svelte";
     import { Button } from "#lib/components/ui/button";
     import ZoomableImage from "#lib/components/app/ZoomableImage.svelte";
     import * as Carousel from "#lib/components/ui/carousel/index.js";
@@ -31,6 +31,7 @@
         SheetTitle,
     } from "#lib/components/ui/sheet";
     import { formatBytes, formatDateTime, formatExpiry } from "#lib/format";
+    import { backToStatuses, clearViewerFromStatuses } from "#lib/navigation";
     import { kindArticle, kindLabel } from "#lib/media";
     import { toAppError } from "#lib/native/errors";
     import { getLibrary } from "#lib/state/library.svelte";
@@ -116,6 +117,8 @@
         });
     });
 
+    onDestroy(() => clearViewerFromStatuses());
+
     onMount(async () => {
         dialogEl?.focus();
         await session.refresh();
@@ -170,7 +173,7 @@
         if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
-            void goto("/statuses");
+            backToStatuses();
             return;
         }
         if (event.key === "ArrowLeft") {
@@ -220,7 +223,7 @@
             size="icon"
             class="size-12"
             aria-label="Back to statuses"
-            onclick={() => goto("/statuses")}
+            onclick={() => backToStatuses()}
         >
             <ArrowLeftIcon class="size-5" aria-hidden="true" />
         </Button>
@@ -386,7 +389,7 @@
                 <p class="text-muted-foreground max-w-xs text-sm">
                     WhatsApp deleted it. Try the next one.
                 </p>
-                <Button class="h-11" onclick={() => goto("/statuses")}>
+                <Button class="h-11" onclick={() => backToStatuses()}>
                     Back to statuses
                 </Button>
             </div>

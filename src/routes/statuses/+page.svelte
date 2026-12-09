@@ -21,6 +21,7 @@
     import { getLibrary } from "#lib/state/library.svelte";
     import { getSession } from "#lib/state/session.svelte";
     import type { StatusItem } from "#lib/types";
+    import { markViewerFromStatuses } from "#lib/navigation";
 
     const session = getSession();
     const library = getLibrary();
@@ -54,6 +55,7 @@
 
     function open(item: StatusItem): void {
         void library.markOpened(item.key);
+        markViewerFromStatuses();
         void goto(`/viewer/${encodeURIComponent(item.key)}`);
     }
 

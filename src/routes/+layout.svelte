@@ -12,6 +12,11 @@
     import { page } from "$app/state";
     import { toast } from "#lib/toast.svelte";
     import { deepLinkTarget } from "#lib/native/links";
+    import {
+        backToStatuses,
+        clearViewerFromStatuses,
+        markViewerFromStatuses,
+    } from "#lib/navigation";
 
     let { children }: LayoutProps = $props();
 
@@ -22,6 +27,11 @@
 
     onMount(() => {
         void session.refresh();
+    });
+
+    $effect(() => {
+        if (!page.url.pathname.startsWith("/viewer/"))
+            clearViewerFromStatuses();
     });
 
     // Re-read the native source of truth after every resume.
@@ -85,7 +95,7 @@
                 }
                 const path = page.url.pathname;
                 if (path.startsWith("/viewer/")) {
-                    void goto("/statuses");
+                    backToStatuses();
                     return;
                 }
                 const isTabRoot =
@@ -107,7 +117,17 @@
 
             const links = await App.addListener("appUrlOpen", ({ url }) => {
                 const target = deepLinkTarget(url);
-                if (target) void goto(target);
+                if (!target) return;
+                if (
+                    target.startsWith("/viewer/") &&
+                    page.url.pathname.startsWith("/viewer/")
+                ) {
+                    void goto(target, { replace: true });
+                    return;
+                }
+                if (page.url.pathname === "/statuses" && target.startsWith("/viewer/"))
+                    markViewerFromStatuses();
+                void goto(target);
             });
 
             if (disposed) {

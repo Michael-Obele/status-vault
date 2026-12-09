@@ -31,7 +31,15 @@ vite.config.ts.timestamp-*
 keystore.properties
 *.jks
 *.keystore
+*.p12
+*.P12
+*.JKS
+*.KEYSTORE
+*.keystore.bak
+RELEASE-SECRETS*
 
 # Agent scratch
 .superpowers/
 .swarm/
+.nonstop/
+.whole-product/
