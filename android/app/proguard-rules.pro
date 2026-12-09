@@ -19,3 +19,12 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# RoomDatabase subclasses (incl. generated impls) are instantiated reflectively; keep no-arg constructors.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+
+# WorkManager instantiates workers by name; keep name and Worker constructor.
+-keep class * extends androidx.work.ListenableWorker { <init>(android.content.Context, androidx.work.WorkerParameters); }
+
+# Reflective generic signatures are read at runtime.
+-keepattributes Signature
