@@ -125,7 +125,7 @@ class SafRepository(private val context: Context, private val store: StateStore)
         private const val EXTERNAL_STORAGE = "com.android.externalstorage.documents"
 
         /** Covers com.whatsapp and com.whatsapp.w4b, both ending in Media/.Statuses. */
-        private val WHATSAPP_STATUS_PATH = Regex("""(^|/)com\.whatsapp(\.w4b)?/.*/Media/\.Statuses$""")
+        internal val WHATSAPP_STATUS_PATH = Regex("""(^|.*/)com\.whatsapp(\.w4b)?/.*/Media/\.Statuses$""")
 
         /** "primary:Android/media/..." becomes "Android/media/...". */
         fun displayPath(treeUri: Uri): String = try {
