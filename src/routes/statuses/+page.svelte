@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onDestroy, onMount } from "svelte";
-    import { goto } from "$app/navigation";
+    import { afterNavigate, goto } from "$app/navigation";
     import ImagesIcon from "@lucide/svelte/icons/images";
     import ListChecksIcon from "@lucide/svelte/icons/list-checks";
     import CheckIcon from "@lucide/svelte/icons/check";
@@ -21,7 +21,10 @@
     import { getLibrary } from "#lib/state/library.svelte";
     import { getSession } from "#lib/state/session.svelte";
     import type { StatusItem } from "#lib/types";
-    import { markViewerFromStatuses } from "#lib/navigation";
+    import {
+        consumePendingScrollKey,
+        markViewerFromStatuses,
+    } from "#lib/navigation";
 
     const session = getSession();
     const library = getLibrary();
@@ -32,6 +35,14 @@
     let noticeTimer: ReturnType<typeof setTimeout> | null = null;
     let checkTimer: ReturnType<typeof setTimeout> | null = null;
     const selecting = $derived(selectMode || library.selecting);
+
+    afterNavigate(() => {
+        const key = consumePendingScrollKey();
+        if (!key) return;
+        document
+            .querySelector(`[data-status-key="${CSS.escape(key)}"]`)
+            ?.scrollIntoView({ block: "center" });
+    });
 
     onMount(async () => {
         await session.refresh();

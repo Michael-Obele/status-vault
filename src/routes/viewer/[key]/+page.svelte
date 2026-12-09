@@ -31,7 +31,11 @@
         SheetTitle,
     } from "#lib/components/ui/sheet";
     import { formatBytes, formatDateTime, formatExpiry } from "#lib/format";
-    import { backToStatuses, clearViewerFromStatuses } from "#lib/navigation";
+    import {
+        backToStatuses,
+        clearViewerFromStatuses,
+        noteViewerKey,
+    } from "#lib/navigation";
     import { kindArticle, kindLabel } from "#lib/media";
     import { toAppError } from "#lib/native/errors";
     import { getLibrary } from "#lib/state/library.svelte";
@@ -157,7 +161,10 @@
 
     $effect(() => {
         const currentKey = item?.key;
-        if (currentKey) untrack(() => void library.markOpened(currentKey));
+        if (currentKey) {
+            noteViewerKey(currentKey);
+            untrack(() => void library.markOpened(currentKey));
+        }
     });
 
     const label = $derived(

@@ -51,6 +51,7 @@
 
 <button
     type="button"
+    data-status-key={item.key}
     class={[
         "group bg-muted focus-visible:ring-ring relative aspect-square overflow-hidden rounded-lg border text-left transition-transform focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.98]",
         selected
